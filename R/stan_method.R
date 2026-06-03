@@ -148,36 +148,47 @@ stan_data_prep.multivariate <- function(type, data_stand_result, batch_list, ...
 #'
 #' @param type Ignored; S3 signature alignment.
 #' @param data_stand_result Output from \code{standardize_data()}.
-#' @param batch_list Vector of batch labels (length \eqn{n}).
+#' @param batch_list Vector of batch labels (length n).
 #' @param ... Unused; for S3 compatibility.
-#' @return A list with elements \code{N, G, I, y, g, i} and weakly-informative hyperparameters.
+#'
+#' @return A list with elements \code{N, G, I, y, g, i} and weakly informative
+#'   hyperparameters for the corrected univariate Stan model.
+#'
 #' @method stan_data_prep univariate
 #' @export
-stan_data_prep.univariate <- function(type, data_stand_result, batch_list, ...){
-  data_list <- data_stand_result$data_stand
+stan_data_prep.univariate <- function(type, data_stand_result, batch_list, ...) {
+  data_mat <- as.matrix(data_stand_result$data_stand)
+
+  if (length(batch_list) != nrow(data_mat)) {
+    stop("Length of batch_list must equal the number of rows in data_stand_result$data_stand.")
+  }
+
+  batch_fac <- factor(batch_list)
+
   y_long <- data.frame(
-    value = as.vector(as.matrix(data_list)),  # Flatten all values
-    feature = rep(1:ncol(data_list), each = nrow(data_list)),
-    observation = rep(1:nrow(data_list), times = ncol(data_list))
-  ) %>% mutate(batch = batch_list[observation]) %>%
-    mutate(
-      batch_id = as.integer(factor(batch)),
-      feature_id = as.integer(factor(feature))
+    value = as.vector(data_mat),
+    feature = rep(seq_len(ncol(data_mat)), each = nrow(data_mat)),
+    observation = rep(seq_len(nrow(data_mat)), times = ncol(data_mat))
+  ) %>%
+    dplyr::mutate(
+      batch = batch_fac[observation],
+      batch_id = as.integer(batch),
+      feature_id = as.integer(feature)
     )
+
   stan_data <- list(
     N = nrow(y_long),
-    G = max(y_long$feature_id),
-    I = max(y_long$batch_id),
-    y = y_long$value,
-    g = y_long$feature_id,
-    i = y_long$batch_id,
-    nu_psi = 3,
-    nu_tau = 4,
+    G = ncol(data_mat),
+    I = nlevels(batch_fac),
+    y = as.numeric(y_long$value),
+    g = as.integer(y_long$feature_id),
+    i = as.integer(y_long$batch_id),
+    nu_mu = 3,
     nu_delta = 3,
-    A_psi = 2.5,
-    A_tau = 2.5,
-    A_delta = 2.5
+    A_mu = 1,
+    A_delta = 1
   )
+
   return(stan_data)
 }
 
@@ -205,25 +216,36 @@ delta_star_reshape <- function(delta_star, batch_ind){
 
 #' @describeIn stan_algorithm Multivariate Stan routine
 #' @param stan_data List created by \code{stan_data_prep.multivariate()}.
-#' @param chains Number of MCMC chains.
-#' @param parallel_chains Number of parallel chains.
+#' @param stan_control Optional list of Stan sampling controls. Currently supports
+#'   \code{chains} and \code{parallel_chains}. If not supplied, defaults to
+#'   \code{chains = 3}, \code{parallel_chains = 3}, and \code{adapt_delta = 0.98}. These arguments are passed
+#'   only to the Stan sampler and are kept separate from model-fitting arguments
+#'   such as those used by \code{lm}, \code{gam}, or \code{lmer}.
 #' @param batch_names Character vector of batch level names (used to name outputs).
 #' @param ... Unused; for S3 compatibility.
 #' @return For multivariate: a list with \code{gamma_star} (named list of \eqn{m \times G} matrices),
 #'   \code{delta_star} (named list of length-\eqn{G} lists of \eqn{m \times m} matrices), and mcmc fitted model.
 #' @method stan_algorithm multivariate
 #' @export
-stan_algorithm.multivariate <- function(type, stan_data, chains = 3, parallel_chains = 3, batch_names, ...){
+stan_algorithm.multivariate <- function(type, stan_data, stan_control = list(), batch_names, ...){
   message("Starting multivariate Stan algorithm...")
   start_time <- Sys.time()
+  stan_control <- modifyList(
+    list(
+      chains = 3,
+      parallel_chains = 3,
+      adapt_delta = 0.98
+    ),
+    stan_control
+  )
   message("[1/4] Loading Stan model...")
   stan_model <- get_stan_model("multivariate_model")
   message("[2/4] Running MCMC sampling (this may take a while)...")
   fit <- stan_model$sample(
     data = stan_data,
-    chains = chains,
-    parallel_chains = parallel_chains,
-    adapt_delta = 0.98
+    chains = stan_control$chains,
+    parallel_chains = stan_control$parallel_chains,
+    adapt_delta = stan_control$adapt_delta
   )
   message("[3/4] Processing gamma_star results...")
   gamma_star <- fit$summary(variable = "mu_ig", "mean") %>%
@@ -254,56 +276,129 @@ stan_algorithm.multivariate <- function(type, stan_data, chains = 3, parallel_ch
 }
 
 #' @describeIn stan_algorithm Univariate Stan routine
+#'
 #' @param stan_data List created by \code{stan_data_prep.univariate()}.
-#' @param chains Number of MCMC chains.
-#' @param parallel_chains Number of parallel chains.
-#' @param batch_names Character vector of batch level names (row names for outputs).
+#' @param stan_control Optional list of Stan sampling controls. Currently supports
+#'   \code{chains}, \code{parallel_chains}, and \code{adapt_delta}.
+#' @param batch_names Character vector of batch level names. Used as row names
+#'   for output matrices.
 #' @param ... Unused; for S3 compatibility.
-#' @return For univariate: a list with matrices \code{gamma_star} and \code{delta_star}
-#'   (rows = batches, columns = features), and mcmc fitted model.
+#'
+#' @return A list with matrices \code{gamma_star} and \code{delta_star}
+#'   (rows = batches, columns = features), and the fitted MCMC object.
+#'
 #' @method stan_algorithm univariate
 #' @export
-stan_algorithm.univariate <- function(type, stan_data, chains = 3, parallel_chains = 3, batch_names, ...){
+stan_algorithm.univariate <- function(type, stan_data, stan_control = list(), batch_names, ...) {
   message("Starting univariate Stan algorithm...")
   start_time <- Sys.time()
+
+  stan_control <- modifyList(
+    list(
+      chains = 3,
+      parallel_chains = 3,
+      adapt_delta = 0.98
+    ),
+    stan_control
+  )
+
+  if (length(batch_names) != stan_data$I) {
+    warning(
+      "length(batch_names) does not match stan_data$I. ",
+      "Using generic batch names instead."
+    )
+    batch_names <- paste0("Batch", seq_len(stan_data$I))
+  }
+
   message("[1/4] Loading Stan model...")
   stan_model <- get_stan_model("univariate_model")
+
   message("[2/4] Running MCMC sampling (this may take a while)...")
   fit <- stan_model$sample(
     data = stan_data,
-    chains = chains,
-    parallel_chains = parallel_chains,
-    adapt_delta = 0.98,
+    chains = stan_control$chains,
+    parallel_chains = stan_control$parallel_chains,
+    adapt_delta = stan_control$adapt_delta,
     show_messages = TRUE
   )
+
+  reshape_stan_matrix <- function(summary_df, var_name, value_col = "mean") {
+    out <- summary_df %>%
+      tidyr::extract(
+        variable,
+        into = c("feature", "batch"),
+        regex = paste0(var_name, "\\[([0-9]+),([0-9]+)\\]"),
+        convert = TRUE
+      ) %>%
+      dplyr::select(feature, batch, value = dplyr::all_of(value_col)) %>%
+      dplyr::arrange(batch, feature) %>%
+      tidyr::pivot_wider(
+        names_from = feature,
+        values_from = value,
+        names_prefix = "feature_"
+      ) %>%
+      dplyr::arrange(batch)
+
+    mat <- as.matrix(out[, setdiff(names(out), "batch"), drop = FALSE])
+    rownames(mat) <- batch_names[out$batch]
+    colnames(mat) <- paste0("feature_", seq_len(ncol(mat)))
+
+    mat
+  }
+
   message("[3/4] Processing gamma_star results...")
-  gamma_star <- fit$summary(variable = "mu_ig", "mean") %>%
-    tidyr::extract(
-      variable,
-      into = c("feature", "batch"),
-      regex = "mu_ig\\[([0-9]+),([0-9]+)\\]",
-      convert = TRUE  # Converts to integers
-    )
+  gamma_summary <- fit$summary(variables = "mu_ig") %>%
+    dplyr::select(variable, mean)
+
+  gamma_star <- reshape_stan_matrix(
+    summary_df = gamma_summary,
+    var_name = "mu_ig",
+    value_col = "mean"
+  )
+
   message("[4/4] Processing delta_star results...")
-  delta_star <- fit$summary(variable = "sigma_delta", "mean") %>%
-    dplyr::mutate(mean = mean^2) %>%
-    tidyr::extract(
-      variable,
-      into = c("feature", "batch"),
-      regex = "sigma_delta\\[([0-9]+),([0-9]+)\\]",
-      convert = TRUE  # Converts to integers
+
+  # Preferred: summarize posterior mean of variance directly.
+  # This requires the Stan model to define transformed parameter:
+  #   delta_ig[gg, ii] = square(sigma_delta[gg, ii])
+  delta_vars <- tryCatch(
+    fit$summary(variables = "delta_ig") %>%
+      dplyr::select(variable, mean),
+    error = function(e) NULL
+  )
+
+  if (!is.null(delta_vars) && nrow(delta_vars) > 0) {
+    delta_star <- reshape_stan_matrix(
+      summary_df = delta_vars,
+      var_name = "delta_ig",
+      value_col = "mean"
     )
-  message("Reshaping results...")
-  gamma_star <- gamma_star_reshape.univariate(gamma_star)
-  rownames(gamma_star) <- batch_names
+  } else {
+    warning(
+      "Could not find transformed parameter delta_ig. ",
+      "Falling back to square of posterior mean of sigma_delta. ",
+      "For better accuracy, add delta_ig = square(sigma_delta) to the Stan model."
+    )
 
+    sigma_summary <- fit$summary(variables = "sigma_delta") %>%
+      dplyr::select(variable, mean) %>%
+      dplyr::mutate(mean = mean^2)
 
-  delta_star <- gamma_star_reshape.univariate(delta_star)
-  rownames(delta_star) <- batch_names
+    delta_star <- reshape_stan_matrix(
+      summary_df = sigma_summary,
+      var_name = "sigma_delta",
+      value_col = "mean"
+    )
+  }
 
   end_time <- Sys.time()
   message(sprintf("\nCompleted in %s", format(end_time - start_time)))
-  return(list(gamma_star = gamma_star, delta_star = delta_star, fit = fit))
+
+  return(list(
+    gamma_star = gamma_star,
+    delta_star = delta_star,
+    fit = fit
+  ))
 }
 
 utils::globalVariables(c(

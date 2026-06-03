@@ -19,6 +19,7 @@ com_harm.multivariate(
   min_rblock = 1,
   max_rblock = Inf,
   robust_cov = FALSE,
+  stan_control = list(),
   ...
 )
 }
@@ -66,6 +67,10 @@ stage-2 coupling (default \code{Inf}).}
 the identity matrix, the method aligns each batch to a covariance structure robustly estimated to
 be shared across batch levels, with the goal of preserving common residual dependence while removing
 batch-specific covariance deviations (default \code{FALSE}).}
+
+\item{stan_control}{Optional list of Stan sampling controls used only when
+\code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is
+supported by \code{stan_algorithm()}.}
 
 \item{...}{Additional arguments forwarded to \code{model}.}
 }

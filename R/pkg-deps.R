@@ -15,7 +15,7 @@
 #' @importFrom dplyr bind_rows mutate select arrange filter group_by group_split pull
 #'    distinct left_join across everything
 #' @importFrom magrittr %>%
-#' @importFrom utils globalVariables
+#' @importFrom utils globalVariables modifyList
 #' @importFrom purrr map_dfr map
 #' @importFrom tidyr pivot_wider extract pivot_longer
 #' @importFrom broom tidy

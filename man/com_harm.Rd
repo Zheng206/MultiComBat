@@ -18,6 +18,7 @@ com_harm(
   var_thresh = 0.95,
   min_rblock = 1,
   max_rblock = Inf,
+  stan_control = list(),
   ...
 )
 }
@@ -58,6 +59,10 @@ to choose how many PC scores are harmonized when \code{cov = TRUE}
 
 \item{max_rblock}{Integer; maximum number of PC scores to harmonize when \code{cov = TRUE}
 (default \code{Inf}).}
+
+\item{stan_control}{Optional list of Stan sampling controls used only when
+\code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is
+supported by \code{stan_algorithm()}.}
 
 \item{...}{Additional arguments forwarded to \code{model}.}
 }

@@ -1,48 +1,45 @@
 data {
-  int<lower=1> N;          // Total observations
-  int<lower=1> G;          // Number of features
-  int<lower=1> I;          // Number of batches
-  array[N] real y;         // Observed values
-  array[N] int<lower=1> g; // Feature indices
-  array[N] int<lower=1> i; // Batch indices
+  int<lower=1> N;
+  int<lower=1> G;
+  int<lower=1> I;
 
-  // Half-t hyperparameters
-  real<lower=0> nu_psi;    // df for batch-level
-  real<lower=0> nu_tau;    // df for feature-level
-  real<lower=0> nu_delta;  // df for observation-level
-  real<lower=0> A_psi;     // scale for batch-level
-  real<lower=0> A_tau;     // scale for feature-level
-  real<lower=0> A_delta;   // scale for observation-level
+  array[N] real y;
+  array[N] int<lower=1, upper=G> g;
+  array[N] int<lower=1, upper=I> i;
+
+  // Half-t prior hyperparameters
+  real<lower=0> nu_mu;
+  real<lower=0> nu_delta;
+  real<lower=0> A_mu;
+  real<lower=0> A_delta;
 }
 
 parameters {
-  // Means
-  vector[I] gamma_i;               // Batch-level means
-  matrix[G, I] mu_ig;              // Feature-level means
-  
-  // Standard deviations (Half-t parameterization)
-  vector<lower=0>[I] sigma_psi;         // Batch-level SD
-  matrix<lower=0>[G, I] sigma_tau;      // Feature-level SD
-  matrix<lower=0>[G, I] sigma_delta;    // Observation-level SD
+  vector[I] gamma_i;
+  matrix[G, I] z_mu;
+  vector<lower=0>[I] tau_mu;
+  matrix<lower=1e-6>[G, I] sigma_delta;
+}
+
+transformed parameters {
+  matrix[G, I] mu_ig;
+  matrix<lower=0>[G, I] delta_ig;
+
+  for (gg in 1:G) {
+    for (ii in 1:I) {
+      mu_ig[gg, ii] = gamma_i[ii] + tau_mu[ii] * z_mu[gg, ii];
+      delta_ig[gg, ii] = square(sigma_delta[gg, ii]);
+    }
+  }
 }
 
 model {
-  // Half-t priors on standard deviations
-  sigma_psi ~ student_t(nu_psi, 0, A_psi);
-  to_vector(sigma_tau) ~ student_t(nu_tau, 0, A_tau);
+  gamma_i ~ normal(0, 5);
+  to_vector(z_mu) ~ std_normal();
+  tau_mu ~ student_t(nu_mu, 0, A_mu);
   to_vector(sigma_delta) ~ student_t(nu_delta, 0, A_delta);
 
-  // Weakly informative prior for batch means
-  gamma_i ~ normal(0, 5);
-
-  // Hierarchical structure - simpler without measurement level
-  for (gg in 1:G) {
-    for (ii in 1:I) {
-      mu_ig[gg, ii] ~ normal(gamma_i[ii], sigma_psi[ii]);
-    }
-  }
-
-  // Likelihood - now directly using mu_ig since there's no measurement level
+  // Likelihood
   for (n in 1:N) {
     y[n] ~ normal(mu_ig[g[n], i[n]], sigma_delta[g[n], i[n]]);
   }
@@ -50,6 +47,7 @@ model {
 
 generated quantities {
   array[N] real y_rep;
+
   for (n in 1:N) {
     y_rep[n] = normal_rng(mu_ig[g[n], i[n]], sigma_delta[g[n], i[n]]);
   }

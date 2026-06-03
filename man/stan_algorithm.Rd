@@ -8,23 +8,9 @@
 \usage{
 stan_algorithm(type, ...)
 
-\method{stan_algorithm}{multivariate}(
-  type,
-  stan_data,
-  chains = 3,
-  parallel_chains = 3,
-  batch_names,
-  ...
-)
+\method{stan_algorithm}{multivariate}(type, stan_data, stan_control = list(), batch_names, ...)
 
-\method{stan_algorithm}{univariate}(
-  type,
-  stan_data,
-  chains = 3,
-  parallel_chains = 3,
-  batch_names,
-  ...
-)
+\method{stan_algorithm}{univariate}(type, stan_data, stan_control = list(), batch_names, ...)
 }
 \arguments{
 \item{type}{S3 tag (e.g., \code{combat_type("univariate")} or \code{"multivariate"}).}
@@ -33,18 +19,18 @@ stan_algorithm(type, ...)
 
 \item{stan_data}{List created by \code{stan_data_prep.univariate()}.}
 
-\item{chains}{Number of MCMC chains.}
+\item{stan_control}{Optional list of Stan sampling controls. Currently supports
+\code{chains}, \code{parallel_chains}, and \code{adapt_delta}.}
 
-\item{parallel_chains}{Number of parallel chains.}
-
-\item{batch_names}{Character vector of batch level names (row names for outputs).}
+\item{batch_names}{Character vector of batch level names. Used as row names
+for output matrices.}
 }
 \value{
 For multivariate: a list with \code{gamma_star} (named list of \eqn{m \times G} matrices),
 \code{delta_star} (named list of length-\eqn{G} lists of \eqn{m \times m} matrices), and mcmc fitted model.
 
-For univariate: a list with matrices \code{gamma_star} and \code{delta_star}
-(rows = batches, columns = features), and mcmc fitted model.
+A list with matrices \code{gamma_star} and \code{delta_star}
+(rows = batches, columns = features), and the fitted MCMC object.
 }
 \description{
 Stan algorithm (S3 generic)

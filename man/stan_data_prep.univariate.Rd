@@ -11,12 +11,13 @@
 
 \item{data_stand_result}{Output from \code{standardize_data()}.}
 
-\item{batch_list}{Vector of batch labels (length \eqn{n}).}
+\item{batch_list}{Vector of batch labels (length n).}
 
 \item{...}{Unused; for S3 compatibility.}
 }
 \value{
-A list with elements \code{N, G, I, y, g, i} and weakly-informative hyperparameters.
+A list with elements \code{N, G, I, y, g, i} and weakly informative
+hyperparameters for the corrected univariate Stan model.
 }
 \description{
 Builds long-format vectors/indices for a univariate Stan model over all

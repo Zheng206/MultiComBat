@@ -4,7 +4,16 @@
 \alias{mul_test}
 \title{Multivariate batch-effect diagnostics (percent significant)}
 \usage{
-mul_test(bat, data, covar, model, formula = NULL, ref.batch = NULL, ...)
+mul_test(
+  bat,
+  data,
+  covar,
+  model,
+  formula = NULL,
+  ref.batch = NULL,
+  test_param = list(random = NULL),
+  ...
+)
 }
 \arguments{
 \item{bat}{List of \eqn{m} factors (one per measurement) of length \eqn{n}
@@ -22,6 +31,12 @@ giving batch labels.}
 
 \item{ref.batch}{Optional reference batch level (forwarded to internal modeling
 if applicable).}
+
+\item{test_param}{List of extra arguments passed to
+\code{\link{diag_model_summary}} (e.g., \code{list(random = "subid")} for
+mixed models fitted with \code{lme4::lmer}). Defaults to \code{list()},
+which is appropriate for \code{lm} and \code{gam} and is fully
+backward-compatible with existing calls.}
 
 \item{...}{Additional arguments forwarded to the modeling function.}
 }
@@ -49,7 +64,15 @@ data <- replicate(m, {
   X <- matrix(rnorm(n * G), n, G); colnames(X) <- paste0("g", 1:G); X
 }, simplify = FALSE)
 
+# Cross-sectional (lm)
 mul_test(bat, data, covar = replicate(m, NULL, simplify = FALSE), model = lm)
+
+# Longitudinal (lmer)
+\dontrun{
+mul_test(bat, data, covar = covar_list, model = lme4::lmer,
+         formula = y ~ baseline_age + sex + (1 | subid),
+         test_param = list(random = "subid"))
+}
 
 }
 \seealso{

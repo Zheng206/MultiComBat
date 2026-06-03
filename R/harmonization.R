@@ -37,6 +37,9 @@
 #'   (default \code{1}).
 #' @param max_rblock Integer; maximum number of PC scores to harmonize when \code{cov = TRUE}
 #'   (default \code{Inf}).
+#' @param stan_control Optional list of Stan sampling controls used only when
+#'   \code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is
+#'   supported by \code{stan_algorithm()}.
 #' @param ... Additional arguments forwarded to \code{model}.
 #'
 #' @return A list with:
@@ -62,7 +65,7 @@
 #' str(out$harm_data)
 #'
 #' @export
-com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, ...){
+com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, stan_control = list(), ...){
   feature <- colnames(data)
   batch_result <- batch_matrix(bat, ref.batch = ref.batch)
   fitted_model <- model_fitting(data, batch_result$batch_matrix, covar, model, formula, ...)
@@ -82,7 +85,7 @@ com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = N
   }else{
     stan_data <- stan_data_prep(type, data_stand_result, bat)
     batch_levels <- levels(bat)
-    stan_result <- stan_algorithm(type, stan_data, batch_names = batch_levels)
+    stan_result <- stan_algorithm(type, stan_data, batch_names = batch_levels, stan_control = stan_control)
     data_nb <- data_stand_result$data_stand
     G <- length(feature)
     for (b in batch_levels){
@@ -159,6 +162,9 @@ com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = N
 #' the identity matrix, the method aligns each batch to a covariance structure robustly estimated to
 #' be shared across batch levels, with the goal of preserving common residual dependence while removing
 #' batch-specific covariance deviations (default \code{FALSE}).
+#' @param stan_control Optional list of Stan sampling controls used only when
+#'   \code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is
+#'   supported by \code{stan_algorithm()}.
 #' @param ... Additional arguments forwarded to \code{model}.
 #'
 #' @return A list with:
@@ -191,7 +197,7 @@ com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = N
 #' }
 #'
 #' @export
-com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, robust_cov = FALSE, ...){
+com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, robust_cov = FALSE, stan_control = list(), ...){
   m <- length(data)
   data <- lapply(1:m, function(i) data.frame(data[[i]]))
   feature <- colnames(data[[1]])
@@ -258,7 +264,7 @@ com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, 
   }else{
     stan_data <- stan_data_prep(type, data_stand_result, bat)
     batch_levels <- levels(bat[[1]])
-    stan_result <- stan_algorithm(type, stan_data, batch_names = batch_levels)
+    stan_result <- stan_algorithm(type, stan_data, batch_names = batch_levels, stan_control = stan_control)
     data_nb <- lapply(1:m, function(i) data_stand_result[[i]]$data_stand)
     G <- length(feature)
     ##

@@ -65,7 +65,7 @@ eb_check.univariate <- function(eb_result, ...){
   g_prior <- sapply(1:length(batch_level), function(i) rnorm(length(eb_result$gamma_hat[i,]), eb_result$mom[[i]]$g_bar, sqrt(eb_result$mom[[i]]$g_var)))
   colnames(g_prior) <- batch_level
   g_prior <- data.frame(g_prior) %>% pivot_longer(cols = everything(), names_to = "batch", values_to = "dist") %>% mutate(type = "prior", parm = "gamma")
-  d_prior <- sapply(1:length(batch_level), function(i) rinvgamma(length(eb_result$gamma_hat[i,]), eb_result$mom[[i]]$d_a, scale = 1/eb_result$mom[[i]]$d_b))
+  d_prior <- sapply(1:length(batch_level), function(i) rinvgamma(length(eb_result$gamma_hat[i,]), shape = eb_result$mom[[i]]$d_a, scale = eb_result$mom[[i]]$d_b))
   colnames(d_prior) <- batch_level
   d_prior <- data.frame(d_prior) %>% pivot_longer(cols = everything(), names_to = "batch", values_to = "dist") %>% mutate(type = "prior", parm = "delta")
   g_hat <- sapply(1:length(batch_level), function(i) eb_result$gamma_hat[i,])

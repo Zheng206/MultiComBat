@@ -119,6 +119,7 @@
 #' @param use_correlation if TRUE (default), display correlations not covariances
 #'
 #' @return ggplot object: single pooled heatmap averaged across features
+#' @export
 diag_plot_pooled_cov <- function(data, bat, covar,
                                  model         = lm,
                                  formula       = NULL,
@@ -169,6 +170,7 @@ diag_plot_pooled_cov <- function(data, bat, covar,
 #'
 #' @return A `ggplot2` faceted heatmap showing the pooled covariance or
 #'   correlation structure together with one panel per batch.
+#' @export
 diag_plot_batch_cov <- function(data, bat, covar,
                                 model           = lm,
                                 formula         = NULL,

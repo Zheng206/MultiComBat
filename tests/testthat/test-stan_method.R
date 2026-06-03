@@ -1,3 +1,4 @@
+`%||%` <- function(a, b) if (!is.null(a)) a else b
 skip_if_no_stan <- function() {
   if (!requireNamespace("cmdstanr", quietly = TRUE)) {
     testthat::skip("cmdstanr not installed")
@@ -55,7 +56,7 @@ test_that("stan_data_prep.univariate produces vectors/indices", {
 
   sd <- stan_data_prep(combat_type("univariate"), dsr, bat)
 
-  expect_named(sd, c("N","G","I","y","g","i","nu_psi","nu_tau","nu_delta","A_psi","A_tau","A_delta"))
+  expect_named(sd, c("N","G","I","y","g","i","nu_mu","nu_delta","A_mu","A_delta"))
   expect_equal(sd$N, n * G)
   expect_equal(sd$G, G)
   expect_equal(sd$I, nlevels(bat))
@@ -83,21 +84,27 @@ test_that("stan_data_prep.multivariate produces y[N,G,M] and indices", {
 
 test_that("stan_algorithm.univariate parses summaries into matrices (mocked)", {
   fake_fit <- list(
-    summary = function(variable, ...) {
-      if (identical(variable, "mu_ig")) {
-        # feature, batch
+    summary = function(variables = NULL, variable = NULL, ...) {
+      var <- variables %||% variable
+
+      if (identical(var, "mu_ig")) {
         data.frame(
-          variable = c("mu_ig[1,1]", "mu_ig[2,1]", "mu_ig[1,2]", "mu_ig[2,2]"),
-          mean     = c(0.1, 0.2, 0.3, 0.4)
+          variable = c(
+            "mu_ig[1,1]", "mu_ig[2,1]",
+            "mu_ig[1,2]", "mu_ig[2,2]"
+          ),
+          mean = c(0.1, 0.2, 0.3, 0.4)
         )
-      } else if (identical(variable, "sigma_delta")) {
+      } else if (identical(var, "delta_ig")) {
         data.frame(
-          variable = c("sigma_delta[1,1]", "sigma_delta[2,1]",
-                       "sigma_delta[1,2]", "sigma_delta[2,2]"),
-          mean     = c(1.0, 1.1, 1.2, 1.3)  # will be squared by code
+          variable = c(
+            "delta_ig[1,1]", "delta_ig[2,1]",
+            "delta_ig[1,2]", "delta_ig[2,2]"
+          ),
+          mean = c(1.00, 1.21, 1.44, 1.69)
         )
       } else {
-        stop("Unexpected variable in fake summary: ", variable)
+        stop("Unexpected variable in fake summary: ", var)
       }
     }
   )
@@ -107,29 +114,57 @@ test_that("stan_algorithm.univariate parses summaries into matrices (mocked)", {
     sample  = function(...) fake_fit
   ), class = "CmdStanModel")
 
-  # Mock our package's get_stan_model() to return the fake model:
   testthat::local_mocked_bindings(
     get_stan_model = function(name, compile_dir = tempfile(), force_recompile = FALSE) fake_model,
     .package = "MultiComBat"
   )
 
-  # Minimal stan_data (values unused by mocked fit) and names
-  sd <- list(N = 10, G = 2, I = 2, y = numeric(), g = integer(), i = integer())
-  res <- stan_algorithm(combat_type("univariate"), sd,
-                        chains = 1, parallel_chains = 1,
-                        batch_names = c("A","B"))
+  sd <- list(
+    N = 10,
+    G = 2,
+    I = 2,
+    y = numeric(),
+    g = integer(),
+    i = integer(),
+    nu_mu = 3,
+    nu_delta = 3,
+    A_mu = 1,
+    A_delta = 1
+  )
+
+  res <- stan_algorithm(
+    combat_type("univariate"),
+    sd,
+    stan_control = list(
+      chains = 1,
+      parallel_chains = 1,
+      adapt_delta = 0.98
+    ),
+    batch_names = c("A", "B")
+  )
 
   expect_true(is.matrix(res$gamma_star))
   expect_true(is.matrix(res$delta_star))
+
   expect_equal(dim(res$gamma_star), c(2, 2))
   expect_equal(dim(res$delta_star), c(2, 2))
-  expect_identical(rownames(res$gamma_star), c("A","B"))
-  expect_identical(rownames(res$delta_star), c("A","B"))
 
-  # Check numeric content (delta_star should be mean^2 from the fake)
-  expect_equal(sort(as.numeric(res$gamma_star)), c(0.1,0.2,0.3,0.4), tolerance = 1e-8)
-  expect_equal(sort(as.numeric(res$delta_star)),
-               c(1.0,1.1,1.2,1.3)^2, tolerance = 1e-8)
+  expect_identical(rownames(res$gamma_star), c("A", "B"))
+  expect_identical(rownames(res$delta_star), c("A", "B"))
+
+  expect_equal(
+    sort(as.numeric(res$gamma_star)),
+    c(0.1, 0.2, 0.3, 0.4),
+    tolerance = 1e-8
+  )
+
+  # New behavior: delta_star is extracted directly from delta_ig,
+  # so do not square sigma_delta posterior means in this test.
+  expect_equal(
+    sort(as.numeric(res$delta_star)),
+    c(1.00, 1.21, 1.44, 1.69),
+    tolerance = 1e-8
+  )
 })
 
 test_that("stan_algorithm.multivariate parses summaries into lists of matrices (mocked)", {
@@ -179,7 +214,11 @@ test_that("stan_algorithm.multivariate parses summaries into lists of matrices (
   )
 
   out <- stan_algorithm(combat_type("multivariate"), sd,
-                        chains = 1, parallel_chains = 1,
+                        stan_control = list(
+                          chains = 1,
+                          parallel_chains = 1,
+                          adapt_delta = 0.98
+                        ),
                         batch_names = c("A","B"))
 
   expect_true(is.list(out$gamma_star))

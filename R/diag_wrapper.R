@@ -97,6 +97,11 @@ uni_test <- function(bat, data, covar, model, formula = NULL, ref.batch = NULL, 
 #' @param formula RHS formula for covariates (do not include batch; added internally).
 #' @param ref.batch Optional reference batch level (forwarded to internal modeling
 #'   if applicable).
+#' @param test_param List of extra arguments passed to
+#'   \code{\link{diag_model_summary}} (e.g., \code{list(random = "subid")} for
+#'   mixed models fitted with \code{lme4::lmer}). Defaults to \code{list()},
+#'   which is appropriate for \code{lm} and \code{gam} and is fully
+#'   backward-compatible with existing calls.
 #' @param ... Additional arguments forwarded to the modeling function.
 #'
 #' @return A \code{data.frame} with two columns (characters formatted as percentages):
@@ -115,15 +120,25 @@ uni_test <- function(bat, data, covar, model, formula = NULL, ref.batch = NULL, 
 #'   X <- matrix(rnorm(n * G), n, G); colnames(X) <- paste0("g", 1:G); X
 #' }, simplify = FALSE)
 #'
+#' # Cross-sectional (lm)
 #' mul_test(bat, data, covar = replicate(m, NULL, simplify = FALSE), model = lm)
 #'
+#' # Longitudinal (lmer)
+#' \dontrun{
+#' mul_test(bat, data, covar = covar_list, model = lme4::lmer,
+#'          formula = y ~ baseline_age + sex + (1 | subid),
+#'          test_param = list(random = "subid"))
+#' }
+#'
 #' @export
-mul_test <- function(bat, data, covar, model, formula = NULL, ref.batch = NULL, ...){
+mul_test <- function(bat, data, covar, model, formula = NULL, ref.batch = NULL,
+                     test_param = list(random = NULL), ...){
   m <- length(data)
   diag_model <- lapply(1:m, function(i) {
     diag_model_gen(bat[[i]], data[[i]], covar[[i]], model = model, formula = formula, ...)
   })
-  diag_summary <- lapply(1:m, function(i) diag_model_summary(diag_model[[i]]))
+  diag_summary <- lapply(1:m, function(i)
+    do.call(diag_model_summary, c(list(diag_model = diag_model[[i]]), test_param)))
   multi_result <- multi_test_reshape(diag_summary)
   resid_add <- multi_result$resid_add
   resid_mul <- multi_result$resid_mul
