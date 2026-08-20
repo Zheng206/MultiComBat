@@ -167,6 +167,10 @@ sigma_sqrt <- function(sigma, tol = 1e-6){
 #'   robust reweighting. If the number of matrices in \code{Sigma_list} is less
 #'   than this threshold, the function returns the default weighted mean without
 #'   robust adjustment. Default is \code{3}.
+#' @param robust_est Logical; whether to use robust adaptive reweighting when
+#'   enough batch levels are available. If \code{TRUE}, the current Huber-like
+#'   robust weighting scheme is used. If \code{FALSE}, the initial weighted mean
+#'   covariance is returned without robust adjustment. Default is \code{TRUE}.
 #'
 #' @return A list with components:
 #' \describe{
@@ -186,16 +190,16 @@ sigma_sqrt <- function(sigma, tol = 1e-6){
 #'
 #' @details
 #' The function first computes an initial weighted mean covariance matrix.
-#' When enough batch levels are available, it then measures the Frobenius
-#' distance from each batch-specific covariance matrix to this initial center.
-#' These distances are summarized using the median and median absolute
-#' deviation (MAD), and a Huber-like down-weighting rule is used to reduce the
-#' influence of outlying batch covariance matrices. The final target covariance
-#' is the weighted average under these robustified weights.
+#' When \code{robust_est = TRUE} and enough batch levels are available, it then
+#' measures the Frobenius distance from each batch-specific covariance matrix to
+#' this initial center. These distances are summarized using the median and
+#' median absolute deviation (MAD), and a Huber-like down-weighting rule is used
+#' to reduce the influence of outlying batch covariance matrices. The final
+#' target covariance is the weighted average under these robustified weights.
 #'
-#' If fewer than \code{min_batches_robust} batch levels are provided, the
-#' function falls back to the default weighted mean and returns
-#' \code{used_robust = FALSE}.
+#' If \code{robust_est = FALSE}, or if fewer than
+#' \code{min_batches_robust} batch levels are provided, the function falls back
+#' to the default weighted mean and returns \code{used_robust = FALSE}.
 #'
 #' @examples
 #' set.seed(1)
@@ -207,19 +211,38 @@ sigma_sqrt <- function(sigma, tol = 1e-6){
 #' out$sigma0
 #' out$adaptive_weights
 #'
+#' out_nonrobust <- robust_sigma0_from_eb(
+#'   list(S1, S2, S3),
+#'   robust_est = FALSE
+#' )
+#' out_nonrobust$sigma0
+#'
 #' @seealso \code{\link{frobenius_norm}}
 #' @export
-robust_sigma0_from_eb <- function(Sigma_list, weights = NULL, eps = 1e-8,
-                                  min_batches_robust = 3) {
+robust_sigma0_from_eb <- function(
+    Sigma_list,
+    weights = NULL,
+    eps = 1e-8,
+    min_batches_robust = 3,
+    robust_est = TRUE
+) {
   B <- length(Sigma_list)
-  if (is.null(weights)) weights <- rep(1, B)
+
+  if (is.null(weights)) {
+    weights <- rep(1, B)
+  }
 
   # initial weighted mean
   wsum <- sum(weights)
-  Sigma_init <- Reduce(`+`, Map(function(S, w) w * S, Sigma_list, weights)) / wsum
 
-  # fallback to default weighted mean when too few batch levels
-  if (B < min_batches_robust) {
+  Sigma_init <- Reduce(
+    `+`,
+    Map(function(S, w) w * S, Sigma_list, weights)
+  ) / wsum
+
+  # fallback to default weighted mean when robust estimation is disabled
+  # or when too few batch levels are available
+  if (!robust_est || B < min_batches_robust) {
     return(list(
       sigma0 = Sigma_init,
       sigma0_init = Sigma_init,
@@ -231,11 +254,19 @@ robust_sigma0_from_eb <- function(Sigma_list, weights = NULL, eps = 1e-8,
   }
 
   # distances to initial center
-  d <- sapply(Sigma_list, function(S) frobenius_norm(S, Sigma_init))
+  d <- sapply(
+    Sigma_list,
+    function(S) frobenius_norm(S, Sigma_init)
+  )
 
   # robust scale of distances
   med_d <- median(d, na.rm = TRUE)
-  mad_d <- mad(d, center = med_d, constant = 1, na.rm = TRUE) + eps
+  mad_d <- mad(
+    d,
+    center = med_d,
+    constant = 1,
+    na.rm = TRUE
+  ) + eps
 
   # Huber-like adaptive weights
   cutoff <- med_d + 1.5 * mad_d
@@ -245,7 +276,10 @@ robust_sigma0_from_eb <- function(Sigma_list, weights = NULL, eps = 1e-8,
   w_rob <- weights * a
   w_rob_sum <- sum(w_rob)
 
-  Sigma_rob <- Reduce(`+`, Map(function(S, w) w * S, Sigma_list, w_rob)) / w_rob_sum
+  Sigma_rob <- Reduce(
+    `+`,
+    Map(function(S, w) w * S, Sigma_list, w_rob)
+  ) / w_rob_sum
 
   list(
     sigma0 = Sigma_rob,

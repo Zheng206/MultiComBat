@@ -161,7 +161,14 @@ com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = N
 #' @param robust_cov Logical; if \code{TRUE}, instead of whitening the residual covariance to
 #' the identity matrix, the method aligns each batch to a covariance structure robustly estimated to
 #' be shared across batch levels, with the goal of preserving common residual dependence while removing
-#' batch-specific covariance deviations (default \code{FALSE}).
+#' batch-specific covariance deviations (default \code{TRUE}).
+#' @param robust_sigma0 Logical; whether to estimate the pooled target covariance
+#'   using robust adaptive reweighting of batch-specific covariance matrices.
+#'   If \code{TRUE}, batches whose covariance estimates are far from the initial
+#'   weighted mean are down-weighted using the robust procedure implemented in
+#'   \code{\link{robust_sigma0_from_eb}}. If \code{FALSE}, the ordinary weighted
+#'   mean covariance is used as the target. This argument is only relevant when
+#'   \code{robust_cov = TRUE}. Default is \code{TRUE}.
 #' @param stan_control Optional list of Stan sampling controls used only when
 #'   \code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is
 #'   supported by \code{stan_algorithm()}.
@@ -197,7 +204,7 @@ com_harm <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = N
 #' }
 #'
 #' @export
-com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, robust_cov = FALSE, stan_control = list(), ...){
+com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, ref.batch = NULL, eb = TRUE, stan = FALSE, robust.LS = FALSE, cov = FALSE, var_thresh = 0.95, min_rblock = 1, max_rblock = Inf, robust_cov = TRUE, robust_sigma0 = TRUE, stan_control = list(), ...){
   m <- length(data)
   data <- lapply(1:m, function(i) data.frame(data[[i]]))
   feature <- colnames(data[[1]])
@@ -213,6 +220,7 @@ com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, 
     G <- length(feature)
     ##
     sigma0_rob <- vector("list", G)
+    robust_used <- logical(G)
 
     for (g in seq_len(G)) {
       Sigma_list <- lapply(batch_levels, function(b) eb_result$delta_star[[b]][[g]])
@@ -223,13 +231,20 @@ com_harm.multivariate <- function(bat, data, covar, model = lm, formula = NULL, 
         max(n_b - 1, 1)
       })
 
-      fit <- robust_sigma0_from_eb(Sigma_list, weights = weights)
+      fit <- robust_sigma0_from_eb(Sigma_list, weights = weights, robust_est = robust_sigma0)
       sigma0_rob[[g]] <- fit$sigma0
+      robust_used[g] <- fit$used_robust
     }
-    if (isTRUE(robust_cov) && isFALSE(fit$used_robust)) message(
-      "Too few batch levels for reliable robust weighting; ",
-      "using the default weighted-mean covariance target instead."
-    )
+    if (
+      isTRUE(robust_cov) &&
+      isTRUE(robust_sigma0) &&
+      !all(robust_used)
+    ) {
+      message(
+        "Too few batch levels for reliable robust weighting for at least one feature; ",
+        "using the default weighted-mean covariance target instead where needed."
+      )
+    }
     ##
     for (b in batch_levels){
       for(i in 1:m){

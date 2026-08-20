@@ -18,7 +18,8 @@ com_harm.multivariate(
   var_thresh = 0.95,
   min_rblock = 1,
   max_rblock = Inf,
-  robust_cov = FALSE,
+  robust_cov = TRUE,
+  robust_sigma0 = TRUE,
   stan_control = list(),
   ...
 )
@@ -66,7 +67,15 @@ stage-2 coupling (default \code{Inf}).}
 \item{robust_cov}{Logical; if \code{TRUE}, instead of whitening the residual covariance to
 the identity matrix, the method aligns each batch to a covariance structure robustly estimated to
 be shared across batch levels, with the goal of preserving common residual dependence while removing
-batch-specific covariance deviations (default \code{FALSE}).}
+batch-specific covariance deviations (default \code{TRUE}).}
+
+\item{robust_sigma0}{Logical; whether to estimate the pooled target covariance
+using robust adaptive reweighting of batch-specific covariance matrices.
+If \code{TRUE}, batches whose covariance estimates are far from the initial
+weighted mean are down-weighted using the robust procedure implemented in
+\code{\link{robust_sigma0_from_eb}}. If \code{FALSE}, the ordinary weighted
+mean covariance is used as the target. This argument is only relevant when
+\code{robust_cov = TRUE}. Default is \code{TRUE}.}
 
 \item{stan_control}{Optional list of Stan sampling controls used only when
 \code{stan = TRUE}. Typical entries include \code{chains}, \code{parallel_chains} and \code{adapt_delta = 0.98}, depending on what is

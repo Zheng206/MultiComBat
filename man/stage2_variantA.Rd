@@ -27,7 +27,7 @@ A list with:
 \describe{
 \item{R_h_list}{List of harmonized blocks (same shapes as inputs).}
 \item{coupling}{The object returned by \code{\link[=score_space_coupling]{score_space_coupling()}}.}
-\item{G_star}{Harmonized shared scores \eqn{G^\*}.}
+\item{G_star}{Harmonized shared scores \eqn{G^*}.}
 \item{meta}{List with \code{r_shared}, \code{center}, \code{scale_scores}.}
 }
 }

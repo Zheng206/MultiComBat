@@ -211,7 +211,7 @@ reconstruct_block <- function(G, A_t, H_t, L_t, sc_t = NULL) {
 #' \describe{
 #'   \item{R_h_list}{List of harmonized blocks (same shapes as inputs).}
 #'   \item{coupling}{The object returned by [score_space_coupling()].}
-#'   \item{G_star}{Harmonized shared scores \eqn{G^\*}.}
+#'   \item{G_star}{Harmonized shared scores \eqn{G^*}.}
 #'   \item{meta}{List with `r_shared`, `center`, `scale_scores`.}
 #' }
 #'

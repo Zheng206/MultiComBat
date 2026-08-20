@@ -171,6 +171,61 @@ test_that("robust_sigma0_from_eb downweights an outlying covariance matrix", {
   expect_equal(out$final_weights, out$adaptive_weights, tolerance = 1e-12)
 })
 
+test_that("robust_sigma0_from_eb uses weighted mean when robust_est is FALSE", {
+  S1 <- diag(2)
+  S2 <- 2 * diag(2)
+  S3 <- 4 * diag(2)
+
+  weights <- c(1, 2, 1)
+
+  out <- robust_sigma0_from_eb(
+    list(S1, S2, S3),
+    weights = weights,
+    robust_est = FALSE
+  )
+
+  expected <- (
+    weights[1] * S1 +
+      weights[2] * S2 +
+      weights[3] * S3
+  ) / sum(weights)
+
+  expect_false(out$used_robust)
+  expect_equal(out$sigma0, expected, tolerance = 1e-12)
+  expect_equal(out$sigma0_init, expected, tolerance = 1e-12)
+
+  expect_true(all(is.na(out$distances)))
+  expect_equal(out$adaptive_weights, rep(1, 3))
+  expect_equal(out$final_weights, weights)
+})
+
+test_that("robust_sigma0_from_eb falls back to weighted mean with too few batches", {
+  S1 <- diag(2)
+  S2 <- 2 * diag(2)
+
+  weights <- c(1, 3)
+
+  out <- robust_sigma0_from_eb(
+    list(S1, S2),
+    weights = weights,
+    robust_est = TRUE,
+    min_batches_robust = 3
+  )
+
+  expected <- (
+    weights[1] * S1 +
+      weights[2] * S2
+  ) / sum(weights)
+
+  expect_false(out$used_robust)
+  expect_equal(out$sigma0, expected, tolerance = 1e-12)
+  expect_equal(out$sigma0_init, expected, tolerance = 1e-12)
+
+  expect_true(all(is.na(out$distances)))
+  expect_equal(out$adaptive_weights, rep(1, 2))
+  expect_equal(out$final_weights, weights)
+})
+
 test_that("robust_matrix_solver matches solve on a well-conditioned SPD matrix", {
   set.seed(1)
   A <- crossprod(matrix(rnorm(16), 4, 4))

@@ -8,7 +8,8 @@ robust_sigma0_from_eb(
   Sigma_list,
   weights = NULL,
   eps = 1e-08,
-  min_batches_robust = 3
+  min_batches_robust = 3,
+  robust_est = TRUE
 )
 }
 \arguments{
@@ -26,6 +27,11 @@ computing robust scale estimates and adaptive weights. Default is
 robust reweighting. If the number of matrices in \code{Sigma_list} is less
 than this threshold, the function returns the default weighted mean without
 robust adjustment. Default is \code{3}.}
+
+\item{robust_est}{Logical; whether to use robust adaptive reweighting when
+enough batch levels are available. If \code{TRUE}, the current Huber-like
+robust weighting scheme is used. If \code{FALSE}, the initial weighted mean
+covariance is returned without robust adjustment. Default is \code{TRUE}.}
 }
 \value{
 A list with components:
@@ -51,16 +57,16 @@ covariance matrices are far from an initial weighted mean in Frobenius norm.
 }
 \details{
 The function first computes an initial weighted mean covariance matrix.
-When enough batch levels are available, it then measures the Frobenius
-distance from each batch-specific covariance matrix to this initial center.
-These distances are summarized using the median and median absolute
-deviation (MAD), and a Huber-like down-weighting rule is used to reduce the
-influence of outlying batch covariance matrices. The final target covariance
-is the weighted average under these robustified weights.
+When \code{robust_est = TRUE} and enough batch levels are available, it then
+measures the Frobenius distance from each batch-specific covariance matrix to
+this initial center. These distances are summarized using the median and
+median absolute deviation (MAD), and a Huber-like down-weighting rule is used
+to reduce the influence of outlying batch covariance matrices. The final
+target covariance is the weighted average under these robustified weights.
 
-If fewer than \code{min_batches_robust} batch levels are provided, the
-function falls back to the default weighted mean and returns
-\code{used_robust = FALSE}.
+If \code{robust_est = FALSE}, or if fewer than
+\code{min_batches_robust} batch levels are provided, the function falls back
+to the default weighted mean and returns \code{used_robust = FALSE}.
 }
 \examples{
 set.seed(1)
@@ -71,6 +77,12 @@ S3 <- crossprod(matrix(rnorm(9), 3, 3))
 out <- robust_sigma0_from_eb(list(S1, S2, S3))
 out$sigma0
 out$adaptive_weights
+
+out_nonrobust <- robust_sigma0_from_eb(
+  list(S1, S2, S3),
+  robust_est = FALSE
+)
+out_nonrobust$sigma0
 
 }
 \seealso{
