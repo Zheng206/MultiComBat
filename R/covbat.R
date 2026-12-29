@@ -182,7 +182,7 @@ score_space_coupling <- function(R_list,
 reconstruct_block <- function(G, A_t, H_t, L_t, sc_t = NULL) {
   F_t_star_std <- G %*% A_t + H_t
   if (!is.null(sc_t)) {
-    F_t_star <- F_t_star_std %*% diag(sc_t)
+    F_t_star <- sweep(F_t_star_std, 2, sc_t, "*")
   } else {
     F_t_star <- F_t_star_std
   }
@@ -243,6 +243,10 @@ stage2_variantA <- function(R_list, site,
   G_star <- com_harm(bat = site[[1]], data = fit$G, covar = NULL, cov = FALSE)$harm_data
   R_h_list <- lapply(seq_len(m), function(t){
     result <- reconstruct_block(G = G_star, A_t = fit$A_list[[t]], H_t = fit$H_list[[t]], L_t = fit$L_list[[t]], sc_t = fit$sc_list[[t]])
+    # Apply only the shared-score adjustment, preserving the omitted PCs
+    # and the original PCA centering term.
+    original <- reconstruct_block(G = fit$G, A_t = fit$A_list[[t]], H_t = fit$H_list[[t]], L_t = fit$L_list[[t]], sc_t = fit$sc_list[[t]])
+    result <- as.matrix(R_list[[t]]) + (result - original)
     colnames(result) <- colnames(R_list[[t]])
     rownames(result) <- rownames(R_list[[t]])
     return(data.frame(result))
